@@ -28,7 +28,9 @@ export function supportsAlias(version: unknown): boolean {
 // The English twin: a spelling or typing error is a typo too.
 // Each rule reads French AND English, since requests come in either: a French keyword is never dropped for its English one.
 export const RULES: Array<{ tier: Tier; effort: Effort; need: string; re: RegExp }> = [
-  { tier: 'fable', effort: 'xhigh', need: 'Architecture or root cause', re: /architectur|cause racine|root cause|ambigu|stratégi|strateg|audit 360|refonte globale|arbitrage|trade-?offs?/i },
+  // ponytail: Fable is the costly xhigh tier, kept rare. Only strong, unambiguous architecture signals fire it (user feedback 2026-12-01).
+  // Dropped: ambigu/strateg/arbitrage/trade-offs, which caught too much conversational prose. A "strategy" or "trade-off" alone is not a system-wide call.
+  { tier: 'fable', effort: 'xhigh', need: 'Architecture or root cause', re: /architectur|cause racine|root cause|audit 360|refonte globale/i },
   {
     tier: 'opus',
     effort: 'high',
@@ -123,8 +125,11 @@ export const needsClassifier = (advice: Advice): boolean => advice.source === 'd
  */
 export function settle(keyword: Advice, classified: Tier | undefined): Advice {
   if (!classified) return keyword
-  if (keyword.source === 'default') return adviseClassified(classified)
-  return rankOf(classified) > rankOf(keyword.tier) ? adviseClassified(classified) : keyword
+  // ponytail: Fable is reserved for the keyword rule (an explicit architecture word). A Haiku classifier's "fable" answer
+  // caps at Opus, since the classifier otherwise promotes too freely (user feedback 2026-12-01).
+  const capped: Tier = classified === 'fable' ? 'opus' : classified
+  if (keyword.source === 'default') return adviseClassified(capped)
+  return rankOf(capped) > rankOf(keyword.tier) ? adviseClassified(capped) : keyword
 }
 
 export const SOURCE_NAME: Record<Source, string> = { keywords: 'keywords', classifier: 'classifier', default: 'default' }

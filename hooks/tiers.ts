@@ -10,8 +10,10 @@ import type { Effort, SeenModels, Tier } from '../types'
 export const TIERS = [
   { id: 'haiku', name: 'Haiku', effort: 'low', label: 'simple lookup or reading question (where, list, show, how many)' },
   { id: 'sonnet', name: 'Sonnet', effort: 'medium', label: 'routine, precise edit (fix, add, rename, text, test, commit)' },
-  { id: 'opus', name: 'Opus', effort: 'medium', label: 'debugging, new feature, refactor or work plan' },
-  { id: 'fable', name: 'Fable', effort: 'xhigh', label: 'architecture decision, root cause or trade-off between approaches' },
+  { id: 'opus', name: 'Opus', effort: 'medium', label: 'debugging, root cause, new feature, refactor or work plan' },
+  // ponytail: Fable label narrowed to system-wide architecture only. Root cause moved to Opus so the classifier stops
+  // promoting ordinary debugging to Fable (user feedback 2026-12-01). The keyword rule still catches the explicit words.
+  { id: 'fable', name: 'Fable', effort: 'xhigh', label: 'system-wide architecture decision across multiple subsystems' },
 ] as const satisfies ReadonlyArray<{ id: Tier; name: string; effort: Effort; label: string }>
 
 // A Tier of the contract with no row here fails the typecheck (an unknown id already fails the `satisfies` above).

@@ -115,7 +115,7 @@ The pane opens at session start. If you closed it, run:
 ![Model routing: keywords, classifier, default, then keep, switch or delegate](assets/diagrams/model-routing.svg)
 
 Each request gets a tier: Haiku, Sonnet, Opus or Fable. Keyword rules decide first, in French and English: a request that starts with `where`, `list`, `find` (or `où est`, `liste`) goes to Haiku, `bug` or `crash` to Opus, `architecture` or `root cause` to Fable.
-What no rule recognises goes to a Haiku classifier. If it fails or takes more than 3 s, the request stays on Opus.
+What no rule recognises goes to a Haiku classifier. If it fails or takes more than 3 s, the request stays on Opus. Only the keyword rule promotes to Fable: a classifier answer of "fable" is capped at Opus, so the costly xhigh tier fires only on an explicit architecture word.
 The mod then switches the main model only when no warm cache is lost. Otherwise it keeps the model and asks Claude to hand the work to a subagent on the right tier.
 Model switching needs Claude Code 2.1.309 or later. On an older or unreadable version, the mod always delegates.
 

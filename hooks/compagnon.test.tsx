@@ -603,7 +603,9 @@ test('the keyword rules read English as well as French, each language on a real 
 
 test('the classifier labels are English and carry the criteria of each tier', async () => {
   expect(CLASSIFY_LABELS.haiku).toBe('simple lookup or reading question (where, list, show, how many)')
-  expect(CLASSIFY_LABELS.fable).toContain('root cause')
+  // Fable label narrowed to system-wide architecture: root cause now belongs to Opus (2026-12-01)
+  expect(CLASSIFY_LABELS.fable).toContain('architecture')
+  expect(CLASSIFY_LABELS.opus).toContain('root cause')
   for (const label of Object.values(CLASSIFY_LABELS)) expect(label).toMatch(/^[a-z][a-z ,()-]+\)?$/)
 })
 
@@ -613,12 +615,14 @@ test('the classifier raises the weak edit rule, never lowers it, and answers wha
   expect(needsClassifier(edit)).toBe(true)
   expect(settle(edit, 'opus').tier).toBe('opus') // a feature, not an edit
   expect(settle(edit, 'opus').source).toBe('classifier')
-  expect(settle(edit, 'fable').tier).toBe('fable')
+  // the classifier's "fable" answer is capped at Opus: only the keyword rule promotes to Fable (2026-12-01)
+  expect(settle(edit, 'fable').tier).toBe('opus')
   expect(settle(edit, 'haiku')).toBe(edit) // never lowered
   expect(settle(edit, undefined)).toBe(edit) // a timeout or a failure keeps the keyword answer
   const unknown = advise('la page profil affiche des résultats bizarres depuis hier')!
   expect(needsClassifier(unknown)).toBe(true)
   expect(settle(unknown, 'haiku').tier).toBe('haiku') // nothing recognised it: the classifier decides, up or down
+  expect(settle(unknown, 'fable').tier).toBe('opus') // same cap: a default request classified fable stays at Opus
   const debug = advise('il y a un bug sur la page profil quand on clique')!
   expect(needsClassifier(debug)).toBe(false) // a strong rule is not second-guessed
   const lookup = advise('où est défini le hook useModuleEnabled ?')!
