@@ -108,7 +108,7 @@ async function askAbout($: $, path: string, key: string): Promise<{ deny: string
     const file = path.split(/[\\/]/).pop() ?? path
     const who = hit.other.title || hit.other.id.slice(0, 8)
     const ago = Math.max(1, Math.round((now - hit.at) / MIN))
-    const tracked = (await $.process.run(['git', '-C', path.replace(/[\\/][^\\/]*$/, ''), 'ls-files', '--error-unmatch', '--', path]).catch(() => null))?.exitCode === 0
+    const tracked = (await $.process.run(['git', '-c', 'core.fsmonitor=false', '-C', path.replace(/[\\/][^\\/]*$/, ''), 'ls-files', '--error-unmatch', '--', path]).catch(() => null))?.exitCode === 0
     await update($, collisionAsk, open => ({ ...open, [key]: now }))
     const answer = await $.ui
       .ask(`Session "${who}" edited ${file} ${ago} min ago. Edit it here too?`, {

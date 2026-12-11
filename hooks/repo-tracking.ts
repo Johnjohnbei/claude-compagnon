@@ -34,9 +34,9 @@ export async function refreshRepos($: $) {
   const rows = await Promise.all(
     dirs.map(async dir => {
       const name = dir.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? dir
-      const status = await $.process.run(['git', '-C', dir, 'status', '--porcelain=v2', '--branch'])
+      const status = await $.process.run(['git', '-c', 'core.fsmonitor=false', '-C', dir, 'status', '--porcelain=v2', '--branch'])
       if (status.exitCode !== 0) return null
-      const log = await $.process.run(['git', '-C', dir, 'log', '-1', '--format=%cr · %s'])
+      const log = await $.process.run(['git', '-c', 'core.fsmonitor=false', '-C', dir, 'log', '-1', '--format=%cr · %s'])
       return { ...parseStatus(name, status.stdout), dir: normPath(dir), lastCommit: log.stdout.trim() || undefined }
     }),
   )
