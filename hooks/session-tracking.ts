@@ -207,24 +207,32 @@ export async function note($: $, kind: LogKind, text: string) {
 }
 
 /** The ids the engine reported, kept across sessions: a newer id for a tier is a release, said once; an older one is a fallback or another window's alias, ignored (`releaseOf`). */
-let seenNow: SeenModels | null = null
 /** What this session already warned about (a tier on an old release, a mod that rewrote the model): each said once. */
 const warned = new Set<string>()
+/** Main-loop steps in a row on an old release: one alone may be the engine's fallback for that step, two are not. */
+let staleSteps = 0
+/** A /clear starts a new session: its warnings are said again. */
+export function forgetWarnings() {
+  warned.clear()
+  staleSteps = 0
+}
 export async function trackModel($: $, model: unknown, isMainLoop = false) {
   if (typeof model !== 'string' || model === '') return
-  // Read again each time: another window may have seen the newer release since (the store is shared across sessions).
-  seenNow = ((await $.store.get('seenModels')) ?? {}) as SeenModels
-  const stale = isMainLoop ? staleRelease(seenNow, model) : null
-  if (stale && !warned.has(`stale:${stale.tier}`)) {
-    warned.add(`stale:${stale.tier}`)
-    const text = `${modelLabel(model)} while ${modelLabel(stale.newest)} is out: restart this session`
-    await note($, 'stale', text)
-    await $.ui.toast(`compagnon: ${text}`)
+  // Read each time: another window may have seen the newer release since (the store is shared across sessions).
+  const seenNow = ((await $.store.get('seenModels')) ?? {}) as SeenModels
+  if (isMainLoop) {
+    const stale = staleRelease(seenNow, model)
+    staleSteps = stale ? staleSteps + 1 : 0
+    if (stale && staleSteps >= 2 && !warned.has(`stale:${stale.tier}`)) {
+      warned.add(`stale:${stale.tier}`)
+      const text = `${modelLabel(model)} answers while ${modelLabel(stale.newest)} is out: a mod or a setting holds the old release, or this window predates it; restart this session`
+      await note($, 'stale', text)
+      await $.ui.toast(`compagnon: ${text}`)
+    }
   }
   const learned = releaseOf(seenNow, model)
   if (learned.seen === seenNow) return
-  seenNow = learned.seen
-  await $.store.set('seenModels', seenNow)
+  await $.store.set('seenModels', learned.seen)
   await update($, seen, () => learned.seen)
   if (!learned.changed) return
   const { tier, from, to } = learned.changed

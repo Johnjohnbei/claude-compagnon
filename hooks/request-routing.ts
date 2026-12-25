@@ -165,7 +165,7 @@ export function modelRewrite(sent: string, trace: ReadonlyArray<{ plugin: string
   let model = sent
   for (const link of trace) {
     const got = (link.received as { model?: unknown } | undefined)?.model
-    if (typeof got !== 'string') return null // a link with no request seen: nothing to compare past it
+    if (typeof got !== 'string') continue // a skipped link (a `next.to` above went past it) received nothing: compare past it
     if (got !== model) return above ? { plugin: above, from: model, to: got } : null
     above = link.plugin
     model = got

@@ -11,7 +11,7 @@ import { chargeReport } from './load-report'
 import { errorReport, isOptionOn, normPath, tokensOption, touchedRepos } from './logic'
 import { renderBand, renderPane, restorePaneMode } from './pane-view'
 import { coldSendGuard, isAliasSupported, routePrompt } from './prompt-routing'
-import { forgetEndedAgents, note, pollForever, quietly, recordError, refreshUsage, trackModel, trackRewrite, trackTasks } from './session-tracking'
+import { forgetEndedAgents, forgetWarnings, note, pollForever, quietly, recordError, refreshUsage, trackModel, trackRewrite, trackTasks } from './session-tracking'
 import { followedDirs, refreshRepos, setProjects } from './repo-tracking'
 import { registerTurnHooks } from './turn-hooks'
 
@@ -123,6 +123,7 @@ export const register: Register = (on, options) => {
   on('classic.SessionStart', { source: ['clear', 'resume'] }, async ($, e, next) => {
     await quietly($, async () => {
       await renewSession($)
+      forgetWarnings()
       await forgetEndedAgents($) // the engine may keep listing agents that ended before: they are not this session's failures
       await Promise.all([
         update($, tasks, () => []), update($, goal, () => null), update($, keepWarm, () => null), update($, lastTurnEnd, () => 0),

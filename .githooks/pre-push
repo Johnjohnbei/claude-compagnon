@@ -11,7 +11,7 @@ if [ -n "$pinned" ]; then
   exit 1
 fi
 
-claude plugin validate . >/dev/null
+out=$(claude plugin validate . 2>&1) || { echo "$out" >&2; exit 1; }
 claude plugin test .
 
 # Typecheck. The engine lays its API types in .claude-plugin/types/ when a session loads this folder (claude --plugin-dir .);
@@ -22,6 +22,7 @@ else
   api=$(ls -t /tmp/claude-"$(id -u)"/bundled-skills/*/*/plugin-authoring/types/claude-code.d.ts 2>/dev/null | head -1)
   if [ -n "$api" ]; then
     dir=$(mktemp -d)
+    trap 'rm -rf "$dir"' EXIT
     root=$(pwd)
     cat > "$dir/tsconfig.json" <<JSON
 { "compilerOptions": { "target": "es2023", "lib": ["es2023"], "types": [], "module": "esnext", "moduleResolution": "bundler",
@@ -30,7 +31,6 @@ else
   "include": ["$api", "$root/hooks", "$root/types", "$root/tests"] }
 JSON
     npx -y -p typescript@5.9.3 tsc -p "$dir"
-    rm -rf "$dir"
   else
     echo "pre-push: no engine types found, typecheck skipped (run claude --plugin-dir . once to lay them)" >&2
   fi

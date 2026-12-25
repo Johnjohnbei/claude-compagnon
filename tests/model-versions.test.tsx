@@ -57,7 +57,8 @@ test('the link above the first one that received another model is the mod that r
   expect(modelRewrite('opus', [link('routeur-conso', 'opus'), link('engine', 'claude-opus-5-5')])).toEqual({ plugin: 'routeur-conso', from: 'opus', to: 'claude-opus-5-5' })
   expect(modelRewrite('claude-opus-5-6', [link('a', 'claude-opus-5-6'), link('b', 'claude-opus-5-6'), link('engine', 'claude-sonnet-5-5')])?.plugin).toBe('b')
   expect(modelRewrite('opus', [])).toBe(null) // nothing beneath settled
-  expect(modelRewrite('opus', [{ plugin: 'a' }, link('engine', 'haiku')])).toBe(null) // a link with no request seen stops the comparison
+  // A skipped link (a `next.to` above went past it) received nothing: the comparison carries on past it.
+  expect(modelRewrite('opus', [link('a', 'opus'), { plugin: 'skipped' }, link('engine', 'haiku')])).toEqual({ plugin: 'a', from: 'opus', to: 'haiku' })
 })
 
 test('a mod beneath that pins an old id is named once, and the stale release once, a subagent step never', { plugins: [PINNER] }, async ($, on) => {
@@ -78,9 +79,32 @@ test('a mod beneath that pins an old id is named once, and the stale release onc
   await step('ag-1') // a subagent's own model is its definition's: never stale for the session
   expect(toasts).toEqual([])
   await step()
+  expect(toasts).toEqual(['compagnon: pinner changes the model (claude-opus-5-6 → claude-opus-5-5)']) // one old step may be a fallback
+  await step()
   await step()
   expect(toasts).toEqual([
-    'compagnon: Opus 5.5 while Opus 5.6 is out: restart this session',
     'compagnon: pinner changes the model (claude-opus-5-6 → claude-opus-5-5)',
+    'compagnon: Opus 5.5 answers while Opus 5.6 is out: a mod or a setting holds the old release, or this window predates it; restart this session',
   ])
+})
+
+test('one old step between current ones is a fallback and says nothing; two in a row are a held release', async ($, on) => {
+  const toasts: string[] = []
+  on('ui.toast', (_, e) => {
+    toasts.push((e as unknown as { text: string }).text)
+    return { value: undefined }
+  })
+  on('turn.step', async function* (_, e) {
+    yield* []
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn', usage: { model: e.model } } as never
+  })
+  await startSession($, on, new Map<string, unknown>([['seenModels', { opus: 'claude-opus-5-6' }]]))
+  const step = async (model: string) => {
+    for await (const _ of $.turn.step({ turnId: 't1', index: 0, model } as never) as AsyncIterable<unknown>) void _
+  }
+  for (const model of ['claude-opus-5-5', 'claude-opus-5-6', 'claude-opus-5-5', 'claude-opus-5-6']) await step(model)
+  expect(toasts).toEqual([])
+  await step('claude-opus-5-5')
+  await step('claude-opus-5-5')
+  expect(toasts.length).toBe(1)
 })
