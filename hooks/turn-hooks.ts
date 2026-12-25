@@ -6,7 +6,7 @@ import type { On } from 'claude-code'
 import type { BackgroundTask } from '../types'
 import { checkHandoff, noteTurnStart } from './guards'
 import { refreshReposIfStale } from './repo-tracking'
-import { animateWhileMoving, quietly, recordError, recordTurn, refreshAgents, refreshCache, refreshUsage } from './session-tracking'
+import { animateWhileMoving, delegatedEfforts, quietly, recordError, recordTurn, refreshAgents, refreshCache, refreshUsage } from './session-tracking'
 
 // Declared again in each module that touches them: the state scan reads each module alone.
 const background = atom({ plugin: 'compagnon', key: 'background' } as const, [], { shape: 'v1' })
@@ -74,6 +74,7 @@ export function registerTurnHooks(on: On) {
     // A subagent's end changes the RUNNING and DONE sections, and settles the permission that agent raised: nobody waits for an
     // agent that is over. A prompt of the main loop or of another agent is not its to settle.
     if (e.agentId) {
+      delegatedEfforts.delete(e.agentId) // its run is over: a later step under that id is not the delegated work
       await quietly($, async () => {
         const w = await read($, waiting)
         if (w?.agentId === e.agentId) await update($, waiting, () => null)

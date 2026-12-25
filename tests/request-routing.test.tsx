@@ -300,7 +300,8 @@ test('the steps of the subagent a delegation started run at the decision effort,
   on('model.classify', () => ({ value: undefined }))
   on('ui.toast', () => ({ value: undefined }))
   on('prompt.submit', (_, e) => ({ text: (e as { text: string }).text }) as never)
-  on('agent.spawn', (_, e) => ({ model: (e as { model?: string }).model ?? 'claude-opus-5-5', agentId: (e as { model?: string }).model ? 'ag-fable' : 'ag-other' }) as never)
+  let spawned = 0
+  on('agent.spawn', (_, e) => ({ model: (e as { model?: string }).model ?? 'claude-opus-5-5', agentId: (e as { model?: string }).model ? `ag-fable-${++spawned}` : 'ag-other' }) as never)
   const efforts: Record<string, unknown> = {}
   on('turn.step', async function* (_, e) {
     yield* []
@@ -314,8 +315,24 @@ test('the steps of the subagent a delegation started run at the decision effort,
   const step = async (agentId: string) => {
     for await (const _ of $.turn.step({ turnId: 't1', index: 0, model: 'claude-fable-5-2', effort: 'xhigh', agentId } as never) as AsyncIterable<unknown>) void _
   }
-  await step('ag-fable')
+  await $.agent.spawn({ subagentType: 'general-purpose', prompt: 'another job', model: 'fable' } as never) // not the delegated work
+  await step('ag-fable-1')
+  await step('ag-fable-2')
   await step('ag-other')
-  expect(efforts['ag-fable']).toBe('high')
+  expect(efforts['ag-fable-1']).toBe('high')
+  expect(efforts['ag-fable-2']).toBe('xhigh') // only the first subagent after the delegation is the delegated work
   expect(efforts['ag-other']).toBe('xhigh') // a subagent the delegation did not start keeps its own level
+})
+
+test('the review findings: a part named « du système », a listed qualifier, file names, quotes and colons stay off xhigh or off Fable', async () => {
+  const effort = (t: string) => { const a = advise(t); return a?.tier === 'fable' ? a.effort : a?.tier }
+  expect(effort("revois l'architecture du système de paiement, elle est fragile")).toBe('high')
+  expect(effort('le backlog contient : architecture cible, tests, docs et relectures')).not.toBe('xhigh')
+  for (const file of ['regarde architecture.md et dis-moi qui possède ce module', 'review the ARCHITECTURE.md file for this service', 'ouvre architecture.yaml et liste les services'])
+    expect(effort(file)).not.toBe('high')
+  expect(effort('regarde “architecture” dans le texte du README')).not.toBe('high')
+  expect(effort('Regarde la liste : tests, architecture, docs du dépôt')).not.toBe('high')
+  expect(effort("il nous faut une décision d'architecture pour le cache partagé")).toBe('high')
+  expect(effort("prépare une revue d'architecture globale de tous les services")).toBe('xhigh')
+  expect(effort('refactor the architecture of the sync engine before release')).toBe('high')
 })

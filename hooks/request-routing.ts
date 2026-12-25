@@ -31,23 +31,29 @@ export function supportsAlias(version: unknown): boolean {
 // list, an aside, a quote, « conserver la partie architecture »). It counts as the object of an action verb (no sentence end or quote
 // between them), with a system qualifier (globale, cible, en couches, hexagonale, system-wide), or judged badly built (« mal
 // architecturé »). A quoted mention and a file name (architecture.json) never count. Root cause and the explicit phrases stay as they were.
-const ARCH = String.raw`architectur(?!\w*\.json)`
-const ARCH_VERB = String.raw`(?:revoi\w*|revoy\w*|repens\w*|refai\w*|refond\w*|r[ée]organis\w*|restructur\w*|audit\w*|con[çc]oi\w*|concevoir|dessin\w*|choisi\w*|d[ée]cid\w*|regarde\w*|am[ée]liore[rz]?|analyse[rz]?|review\w*|rethink\w*|redesign\w*|reorgani[sz]\w*|improve|look at|analy[sz]e|choose|decide)`
-// Effort follows the scope (user, 2026-12-25: Fable at xhigh on every hit cost too many credits). xhigh is kept for the whole
-// system: a global redesign or audit, an architecture qualified global, target or system-wide. A part's architecture (acted on,
-// layered, hexagonal, badly built) or a root cause gets Fable at high.
-const ARCH_SYSTEM = String.raw`(?:globale?|cible|d'ensemble|du syst[èe]me|overall|system[- ]wide|target)`
+const ARCH = String.raw`architectur(?![\w-]*\.[a-z0-9]{2,5}\b)`
+// What may stand between a verb and the word: never a sentence end, a quote or a list colon.
+const GAP = String.raw`[^.?!\n«»"“”:;\`]{0,40}?`
+const ARCH_VERB = String.raw`(?:revoi\w*|revoy\w*|repens\w*|refai\w*|refond\w*|r[ée]organis\w*|restructur\w*|audit\w*|con[çc]oi\w*|concevoir|dessin\w*|choisi\w*|d[ée]cid\w*|regarde\w*|am[ée]liore[rz]?|analyse[rz]?|migr\w*|propos\w*|d[ée]fini[rs]?|define|review\w*|rethink\w*|redesign\w*|reorgani[sz]\w*|refactor\w*|revisit\w*|improve|look at|analy[sz]e|choose|decide)`
+// A decision named as such stands for the verb: « décision d'architecture », « revue d'architecture », « architecture decision ».
+const ARCH_DECIDED = String.raw`(?:\b${ARCH_VERB}\b${GAP}\b${ARCH}|\b(?:d[ée]cision|revue)s?\s+d'${ARCH}|\b${ARCH}\w*\s+(?:decision|review)s?\b)`
+// Effort follows the scope (user, 2026-12-25: Fable at xhigh on every hit cost too many credits). xhigh needs a decision on the
+// whole system: a global redesign or audit, or an architecture acted on AND qualified global, target or system-wide (a qualifier
+// alone, in a list, is a mention). A part's architecture (acted on, layered, hexagonal, badly built) or a root cause: Fable at high.
+const SYSTEM = String.raw`(?:globale?|cible|d'ensemble|overall|system[- ]wide|target|global)`
 export const FABLE_SYSTEM_RE = new RegExp(
   [
-    String.raw`\b${ARCH}\w*\s+${ARCH_SYSTEM}`,
-    String.raw`\b(?:system[- ]wide|overall|global|target)\s+${ARCH}`,
+    String.raw`\b${ARCH_VERB}\b${GAP}\b${ARCH}\w*\s+${SYSTEM}\b`,
+    String.raw`\b${ARCH_VERB}\b${GAP}\b${SYSTEM}\s+${ARCH}`,
+    String.raw`\b(?:system[- ]wide|overall|global|target)\s+${ARCH}\w*\s+(?:decision|review)s?\b`,
+    String.raw`\b(?:d[ée]cision|revue)s?\s+d'${ARCH}\w*\s+${SYSTEM}\b`,
     'audit 360|refonte globale',
   ].join('|'),
   'i',
 )
 export const FABLE_RE = new RegExp(
   [
-    String.raw`\b${ARCH_VERB}\b[^.?!\n«»"\`]{0,40}?\b${ARCH}`,
+    ARCH_DECIDED,
     String.raw`\b${ARCH}\w*\s+(?:par couches?|en couches|hexa\w*)`,
     String.raw`\b(?:layered|hexagonal)\s+${ARCH}`,
     String.raw`\bmal\s+${ARCH}`,

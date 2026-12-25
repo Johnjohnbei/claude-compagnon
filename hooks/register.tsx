@@ -3,7 +3,7 @@
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
-import type { Effort, ErrorEntry, RouteRecord, SeenModels } from '../types'
+import type { ErrorEntry, RouteRecord, SeenModels } from '../types'
 import { askHandoff, guardEdit, initGuards, nameSession, renewSession, saveCompactHandoff, setKeepWarm, writeLedger } from './guards'
 import { TIER_NAME } from './tiers'
 import { delegatedEffort, routeReport, spawnModel, withoutHints } from './request-routing'
@@ -11,7 +11,7 @@ import { chargeReport } from './load-report'
 import { errorReport, isOptionOn, normPath, tokensOption, touchedRepos } from './logic'
 import { renderBand, renderPane, restorePaneMode } from './pane-view'
 import { coldSendGuard, isAliasSupported, routePrompt } from './prompt-routing'
-import { forgetEndedAgents, forgetWarnings, note, pollForever, quietly, recordError, refreshUsage, trackModel, trackRewrite, trackTasks } from './session-tracking'
+import { delegatedEfforts, forgetEndedAgents, forgetWarnings, note, pollForever, quietly, recordError, refreshUsage, trackModel, trackRewrite, trackTasks } from './session-tracking'
 import { followedDirs, refreshRepos, setProjects } from './repo-tracking'
 import { registerTurnHooks } from './turn-hooks'
 
@@ -54,8 +54,8 @@ let isCompanionShown = true
 let isNoColor = false
 /** The classifier layer: on unless the `classify` option is switched off. */
 let isClassifierOn = true
-/** The effort each delegated subagent's steps get (`delegatedEffort`), by agent id; a /clear forgets them. */
-const delegatedEfforts = new Map<string, Effort>()
+/** Whether the delegation of the latest routed request already started its subagent: only that first one gets its effort. */
+let isDelegationSpent = true
 const EDITORS = new Set(['Edit', 'Write', 'NotebookEdit'])
 
 export const register: Register = (on, options) => {
@@ -173,6 +173,7 @@ export const register: Register = (on, options) => {
     await quietly($, async () => {
       await update($, waiting, () => null)
       hint = await routePrompt($, text, isClassifierOn)
+      if (hint) isDelegationSpent = false
     })
     return next(hint ? { ...e, context: [...(e.context ?? []), hint] } : e)
   }).catch(async ($, e, next) => {
@@ -212,8 +213,11 @@ export const register: Register = (on, options) => {
     const model = spawnModel(d, e)
     await quietly($, () => note($, 'spawn', `${e.subagentType}${model ? ` set to ${TIER_NAME[model]}` : e.model ? ` ${e.model}` : ''}`))
     const started = await next(model ? { ...e, model } : e)
-    const effort = started.agentId ? delegatedEffort(d, started.model) : undefined
-    if (started.agentId && effort) delegatedEfforts.set(started.agentId, effort)
+    const effort = started.agentId && !isDelegationSpent ? delegatedEffort(d, started.model) : undefined
+    if (started.agentId && effort) {
+      delegatedEfforts.set(started.agentId, effort)
+      isDelegationSpent = true
+    }
     return started
   }).catch(async ($, e, next) => {
     await recordError($, next.error, 'agent.spawn')

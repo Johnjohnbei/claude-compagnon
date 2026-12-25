@@ -3,7 +3,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
-import type { AgentRow, CacheInfo, CacheVerdict, ErrorEntry, LogKind, SeenModels, TaskRow, Usage } from '../types'
+import type { AgentRow, CacheInfo, Effort, CacheVerdict, ErrorEntry, LogKind, SeenModels, TaskRow, Usage } from '../types'
 import { keepWarmTick, refreshCollisions, writeLedger } from './guards'
 import { TIER_NAME, modelLabel, releaseOf, staleRelease, tierOf, versionOf } from './tiers'
 import { modelRewrite } from './request-routing'
@@ -207,6 +207,9 @@ export async function note($: $, kind: LogKind, text: string) {
 }
 
 /** The ids the engine reported, kept across sessions: a newer id for a tier is a release, said once; an older one is a fallback or another window's alias, ignored (`releaseOf`). */
+/** The effort each delegated subagent's steps get (`delegatedEffort`), by agent id: forgotten when that agent ends, or at a /clear. */
+export const delegatedEfforts = new Map<string, Effort>()
+
 /** What this session already warned about (a tier on an old release, a mod that rewrote the model): each said once. */
 const warned = new Set<string>()
 /** Main-loop steps in a row on an old release: one alone may be the engine's fallback for that step, two are not. */
