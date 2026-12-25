@@ -3,10 +3,10 @@
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
-import type { ErrorEntry, RouteRecord, SeenModels } from '../types'
+import type { Effort, ErrorEntry, RouteRecord, SeenModels } from '../types'
 import { askHandoff, guardEdit, initGuards, nameSession, renewSession, saveCompactHandoff, setKeepWarm, writeLedger } from './guards'
 import { TIER_NAME } from './tiers'
-import { routeReport, spawnModel, withoutHints } from './request-routing'
+import { delegatedEffort, routeReport, spawnModel, withoutHints } from './request-routing'
 import { chargeReport } from './load-report'
 import { errorReport, isOptionOn, normPath, tokensOption, touchedRepos } from './logic'
 import { renderBand, renderPane, restorePaneMode } from './pane-view'
@@ -54,6 +54,8 @@ let isCompanionShown = true
 let isNoColor = false
 /** The classifier layer: on unless the `classify` option is switched off. */
 let isClassifierOn = true
+/** The effort each delegated subagent's steps get (`delegatedEffort`), by agent id; a /clear forgets them. */
+const delegatedEfforts = new Map<string, Effort>()
 const EDITORS = new Set(['Edit', 'Write', 'NotebookEdit'])
 
 export const register: Register = (on, options) => {
@@ -124,6 +126,7 @@ export const register: Register = (on, options) => {
     await quietly($, async () => {
       await renewSession($)
       forgetWarnings()
+      delegatedEfforts.clear()
       await forgetEndedAgents($) // the engine may keep listing agents that ended before: they are not this session's failures
       await Promise.all([
         update($, tasks, () => []), update($, goal, () => null), update($, keepWarm, () => null), update($, lastTurnEnd, () => 0),
@@ -180,7 +183,8 @@ export const register: Register = (on, options) => {
   // The pin applies to the main loop only: subagents keep the model their definition names.
   on('turn.step', async function* ($, e, next) {
     const p = await read($, pin)
-    const sent = p && !e.agentId && (await isAliasSupported($)) ? { ...e, model: p.tier, effort: p.effort } : e
+    const delegated = e.agentId && e.effort !== undefined ? delegatedEfforts.get(e.agentId) : undefined
+    const sent = p && !e.agentId && (await isAliasSupported($)) ? { ...e, model: p.tier, effort: p.effort } : delegated ? { ...e, effort: delegated } : e
     const result = yield* next(sent)
     await quietly($, () => trackModel($, (result as { usage?: { model?: unknown } } | undefined)?.usage?.model, !e.agentId))
     if (!e.agentId) await quietly($, () => trackRewrite($, sent.model, next.trace))
@@ -204,9 +208,13 @@ export const register: Register = (on, options) => {
 
   // The delegation the router asked for (see delegationHint) holds even when Claude leaves the model out of the call.
   on('agent.spawn', async ($, e, next) => {
-    const model = spawnModel(await read($, decision), e)
+    const d = await read($, decision)
+    const model = spawnModel(d, e)
     await quietly($, () => note($, 'spawn', `${e.subagentType}${model ? ` set to ${TIER_NAME[model]}` : e.model ? ` ${e.model}` : ''}`))
-    return next(model ? { ...e, model } : e)
+    const started = await next(model ? { ...e, model } : e)
+    const effort = started.agentId ? delegatedEffort(d, started.model) : undefined
+    if (started.agentId && effort) delegatedEfforts.set(started.agentId, effort)
+    return started
   }).catch(async ($, e, next) => {
     await recordError($, next.error, 'agent.spawn')
     return next.called ? undefined : next(e)

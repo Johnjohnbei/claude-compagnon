@@ -1,6 +1,6 @@
 // Which model a request gets: keyword rules, the classifier layer, the route against the cache, and the decisions log. No `$`.
 import type { Advice, CacheVerdict, Decision, Effort, RouteRecord, Source, Tier } from '../types'
-import { DEFAULT_TIER, TIER_NAME, TIERS, byTier, rankOf } from './tiers'
+import { DEFAULT_TIER, TIER_NAME, TIERS, byTier, rankOf, tierOf } from './tiers'
 import { shortStamp } from './logic'
 
 /** Engine version from which `turn.step` accepts an alias; before it the alias reaches the API as is and the request fails. */
@@ -209,3 +209,11 @@ export function modelRewrite(sent: string, trace: ReadonlyArray<{ plugin: string
 
 /** The request without a hint of this mod pasted back into it (older versions wrote it into the message), so the rules read the person's words only. */
 export const withoutHints = (text: string): string => text.replace(/\[compagnon\] Detected need:[\s\S]*?do it directly\./g, '')
+
+/**
+ * The effort a delegated subagent's steps get: the decision's, when the router asked for a delegation and the subagent runs on the
+ * tier it named (set by Claude from the hint or by `spawnModel`). `agent.spawn` takes no effort, so without this a Fable subagent
+ * thinks at the session's level, xhigh included, whatever the scope of the request (user, 2026-12-25).
+ */
+export const delegatedEffort = (d: Decision | null, spawnedModel: string): Effort | undefined =>
+  d?.action === 'delegate' && tierOf(spawnedModel) === d.tier ? d.effort : undefined

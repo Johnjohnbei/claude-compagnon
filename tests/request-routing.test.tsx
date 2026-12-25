@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import { DEFAULT_TIER, TIER_NAME, TIERS, TIERS_STRONGEST_FIRST, tierOf, modelLabel, releaseOf } from '../hooks/tiers'
-import { advise, adviseClassified, CLASSIFY_LABELS, RULES, delegationHint, needsClassifier, pushRoute, route, ROUTE_LOG_MAX, routeRecord, routeReport, settle, spawnModel, supportsAlias, tierOfLabel, withoutHints, withoutPin } from '../hooks/request-routing'
+import { advise, adviseClassified, CLASSIFY_LABELS, RULES, delegatedEffort, delegationHint, needsClassifier, pushRoute, route, ROUTE_LOG_MAX, routeRecord, routeReport, settle, spawnModel, supportsAlias, tierOfLabel, withoutHints, withoutPin } from '../hooks/request-routing'
 import { cacheState, isOptionOn } from '../hooks/logic'
 import { NOW, warm, LIVE, startSession } from './harness'
 
@@ -284,4 +284,38 @@ test('Fable thinks at xhigh only for the whole system, at high for one part or a
   expect(effort("regarde l'architecture du module de paiement et ce qui est améliorable")).toBe('high')
   expect(effort('passe le service de notifications en architecture hexagonale proprement')).toBe('high')
   expect(effort('trouve la cause racine de ce plantage au démarrage')).toBe('high')
+})
+
+test('a delegated subagent on the tier the router named thinks at the decision effort; another subagent keeps its own', async () => {
+  const d = { action: 'delegate', tier: 'fable', effort: 'high', why: '' } as const
+  expect(delegatedEffort(d, 'claude-fable-5-2')).toBe('high')
+  expect(delegatedEffort(d, 'fable')).toBe('high')
+  expect(delegatedEffort(d, 'claude-sonnet-5-6')).toBe(undefined) // not the delegated work
+  expect(delegatedEffort({ ...d, action: 'switch' }, 'claude-fable-5-2')).toBe(undefined)
+  expect(delegatedEffort(null, 'claude-fable-5-2')).toBe(undefined)
+})
+
+test('the steps of the subagent a delegation started run at the decision effort, not the session xhigh', async ($, on) => {
+  const relay = JSON.stringify({ prompt_cache: { warm: true, caching_observed: true, ttl: '1h', expires_at: LIVE / 1000 + 1800, recache_tokens_if_cold: 150_000, hit_ratio: 0.9 } })
+  on('model.classify', () => ({ value: undefined }))
+  on('ui.toast', () => ({ value: undefined }))
+  on('prompt.submit', (_, e) => ({ text: (e as { text: string }).text }) as never)
+  on('agent.spawn', (_, e) => ({ model: (e as { model?: string }).model ?? 'claude-opus-5-5', agentId: (e as { model?: string }).model ? 'ag-fable' : 'ag-other' }) as never)
+  const efforts: Record<string, unknown> = {}
+  on('turn.step', async function* (_, e) {
+    yield* []
+    efforts[(e as { agentId?: string }).agentId ?? 'main'] = (e as { effort?: unknown }).effort
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn', usage: { model: e.model } } as never
+  })
+  await startSession($, on, new Map(), false, {}, { isPlaced: true }, { contextTokens: 150_000, relay })
+  await $.prompt.submit({ text: "regarde l'architecture du module de paiement et ce qui est améliorable", origin: { kind: 'composer' }, turnId: 't0' } as never)
+  await $.agent.spawn({ subagentType: 'general-purpose', prompt: 'brief', model: 'fable' } as never)
+  await $.agent.spawn({ subagentType: 'Explore', prompt: 'look' } as never)
+  const step = async (agentId: string) => {
+    for await (const _ of $.turn.step({ turnId: 't1', index: 0, model: 'claude-fable-5-2', effort: 'xhigh', agentId } as never) as AsyncIterable<unknown>) void _
+  }
+  await step('ag-fable')
+  await step('ag-other')
+  expect(efforts['ag-fable']).toBe('high')
+  expect(efforts['ag-other']).toBe('xhigh') // a subagent the delegation did not start keeps its own level
 })
