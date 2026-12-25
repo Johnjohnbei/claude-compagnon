@@ -6,7 +6,7 @@ import type { Register } from 'claude-code'
 import type { ErrorEntry, RouteRecord, SeenModels } from '../types'
 import { askHandoff, guardEdit, initGuards, nameSession, renewSession, saveCompactHandoff, setKeepWarm, writeLedger } from './guards'
 import { TIER_NAME } from './tiers'
-import { routeReport, spawnModel } from './request-routing'
+import { routeReport, spawnModel, withoutHints } from './request-routing'
 import { chargeReport } from './load-report'
 import { errorReport, isOptionOn, normPath, tokensOption, touchedRepos } from './logic'
 import { renderBand, renderPane, restorePaneMode } from './pane-view'
@@ -168,9 +168,9 @@ export const register: Register = (on, options) => {
     }
     await quietly($, async () => {
       await update($, waiting, () => null)
-      hint = await routePrompt($, text, isClassifierOn)
+      hint = await routePrompt($, withoutHints(text), isClassifierOn)
     })
-    return next(hint ? { ...e, text: text + hint } : e)
+    return next(hint ? { ...e, context: [...(e.context ?? []), hint] } : e)
   }).catch(async ($, e, next) => {
     await recordError($, next.error, 'prompt.submit')
     return next.called ? undefined : next(e)

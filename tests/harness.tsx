@@ -106,7 +106,7 @@ export const HEALTHY: Record<string, unknown> = {
 }
 
 /** Mocks a session start over a store that may be pre-seeded, or broken for the `paneExpanded` key only (the rest of the pane needs the store); `e` presses are written to the same store. */
-export async function startSession($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], store: Map<string, unknown>, isStoreBroken = false, env: Record<string, string> = {}, opened: { isPlaced: true } | { isPlaced: false; reason: string } = { isPlaced: true }) {
+export async function startSession($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], store: Map<string, unknown>, isStoreBroken = false, env: Record<string, string> = {}, opened: { isPlaced: true } | { isPlaced: false; reason: string } = { isPlaced: true }, live: { contextTokens?: number; relay?: string } = {}) {
   on('store.get', (_, e) => {
     const { key } = e as unknown as { key: string }
     if (isStoreBroken && key === 'paneExpanded') throw new Error('store down')
@@ -123,11 +123,13 @@ export async function startSession($: Parameters<TestBody>[0], on: Parameters<Te
   on('session.id', () => ({ value: 'session-1' }))
   on('session.root', () => ({ value: 'C:/work/repo' }))
   on('session.model', () => ({ value: 'claude-opus-5-5' }))
-  on('session.usage', () => ({ value: { context: { percent: 10, tokens: 20_000, window: 200_000 }, rateLimits: [], cost: { usd: 0 }, startedAt: LIVE } }))
+  const tokens = live.contextTokens ?? 20_000
+  on('session.usage', () => ({ value: { context: { percent: Math.round((tokens / 200_000) * 100), tokens, window: 200_000 }, rateLimits: [], cost: { usd: 0 }, startedAt: LIVE } }))
   on('process.run', () => ({ value: { exitCode: 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
   on('command.register', () => ({ value: { command: 'compagnon' } }))
   on('ui.open', () => ({ value: opened }))
   on('fs.read', () => {
+    if (live.relay) return { value: live.relay }
     throw new Error('no relay file')
   })
   on('agent.list', () => ({ value: [] }))

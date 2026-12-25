@@ -1,8 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 import { DEFAULT_TIER, TIER_NAME, TIERS, TIERS_STRONGEST_FIRST, tierOf, modelLabel, releaseOf } from '../hooks/tiers'
-import { advise, adviseClassified, CLASSIFY_LABELS, RULES, delegationHint, needsClassifier, pushRoute, route, ROUTE_LOG_MAX, routeRecord, routeReport, settle, spawnModel, supportsAlias, tierOfLabel, withoutPin } from '../hooks/request-routing'
+import { advise, adviseClassified, CLASSIFY_LABELS, RULES, delegationHint, needsClassifier, pushRoute, route, ROUTE_LOG_MAX, routeRecord, routeReport, settle, spawnModel, supportsAlias, tierOfLabel, withoutHints, withoutPin } from '../hooks/request-routing'
 import { cacheState, isOptionOn } from '../hooks/logic'
-import { NOW, warm } from './harness'
+import { NOW, warm, LIVE, startSession } from './harness'
 
 test('advise reads the need, and leaves follow-ups and commands alone', async () => {
   expect(advise('ok')).toBe(null)
@@ -222,4 +222,28 @@ test('the classifier raises the weak edit rule, never lowers it, and answers wha
   expect(needsClassifier(debug)).toBe(false) // a strong rule is not second-guessed
   const lookup = advise('où est défini le hook useModuleEnabled ?')!
   expect(needsClassifier(lookup)).toBe(false)
+})
+
+test('a hint of this mod pasted back into a request is not read as the person asking for it', async () => {
+  const d = { action: 'delegate', tier: 'fable', effort: 'xhigh' } as never
+  const pasted = `voici le rapport de la session :\nlorem ipsum\n\n${delegationHint(d, 'Architecture or root cause')}\nmerci de relire le texte`
+  expect(advise(pasted)?.tier).toBe('fable') // the hint's own words would send it to Fable
+  expect(advise(withoutHints(pasted))?.tier).not.toBe('fable')
+  expect(withoutHints('rien à retirer ici, une demande normale')).toBe('rien à retirer ici, une demande normale')
+})
+
+test('a delegation hint reaches the model as a context block, and the message text stays as typed', async ($, on) => {
+  const relay = JSON.stringify({ prompt_cache: { warm: true, caching_observed: true, ttl: '1h', expires_at: LIVE / 1000 + 1800, recache_tokens_if_cold: 150_000, hit_ratio: 0.9 } })
+  on('model.classify', () => ({ value: undefined }))
+  on('ui.toast', () => ({ value: undefined }))
+  const sent: Array<{ text: string; context?: readonly string[] }> = []
+  on('prompt.submit', (_, e) => {
+    sent.push(e as never)
+    return { text: (e as { text: string }).text } as never
+  })
+  await startSession($, on, new Map(), false, {}, { isPlaced: true }, { contextTokens: 150_000, relay })
+  const text = 'où est défini le hook useModuleEnabled dans ce dépôt ?'
+  await $.prompt.submit({ text, origin: { kind: 'composer' }, turnId: 't0' } as never)
+  expect(sent.at(-1)?.text).toBe(text)
+  expect(sent.at(-1)?.context?.some(c => c.startsWith('[compagnon] Detected need: simple question'))).toBe(true)
 })

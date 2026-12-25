@@ -87,9 +87,13 @@ export function spawnModel(d: Decision | null, e: { subagentType: string; model?
   return e.subagentType === 'general-purpose' ? d.tier : undefined
 }
 
-/** Appended to the user's message (never to the system prompt, which would break the cache it protects). */
+/**
+ * Read by the model beside the user's message, as a `context` block the person never sees (never in the system prompt, which
+ * would break the cache it protects). It was appended to the message text until 0.15.1: it then showed in the transcript, got
+ * copied into later pastes and fired the rules again on its own words (« architecture or root cause » sent pastes to Fable).
+ */
 export const delegationHint = (d: Decision, need: string): string =>
-  `\n\n[compagnon] Detected need: ${need.toLowerCase()}. To keep this context's cache, keep the current model to steer and hand the execution to a subagent with model: "${d.tier}", giving it a complete brief (files, goal, criteria). If the task is too short to be worth a subagent, do it directly.`
+  `[compagnon] Detected need: ${need.toLowerCase()}. To keep this context's cache, keep the current model to steer and hand the execution to a subagent with model: "${d.tier}", giving it a complete brief (files, goal, criteria). If the task is too short to be worth a subagent, do it directly.`
 
 /**
  * The classifier layer: what the keyword rules did not recognise goes to `$.model.classify` with one label per tier.
@@ -172,3 +176,6 @@ export function modelRewrite(sent: string, trace: ReadonlyArray<{ plugin: string
   }
   return null
 }
+
+/** The request without a hint of this mod pasted back into it (older versions wrote it into the message), so the rules read the person's words only. */
+export const withoutHints = (text: string): string => text.replace(/\[compagnon\] Detected need:[^\n]*/g, '')

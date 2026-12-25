@@ -75,7 +75,7 @@ export async function coldSendGuard($: $, text: string, threshold: number): Prom
 
 /**
  * Automatic routing (user directive 2026-11-05): switch the main loop only when no warm cache is lost, otherwise keep it
- * and steer the work to a subagent on the right model. Returns the hint to append to the message, '' for none.
+ * and steer the work to a subagent on the right model. Returns the hint the model reads beside the message (a `context` block), '' for none.
  */
 export async function routePrompt($: $, text: string, isClassifierOn: boolean): Promise<string> {
   const keyword = advise(text)

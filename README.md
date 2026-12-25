@@ -100,7 +100,20 @@ claude plugin install compagnon --marketplace Johnjohnbei/claude-compagnon
 
 In the desktop app, where `/plugin` does not run: click `+` next to the prompt, then Plugins, Add marketplace with `Johnjohnbei/claude-compagnon`, then Add plugin.
 
-The repository is public: you only need `git` installed.
+The repository is public: you only need `git` installed. Do not clone it to use the mod: the install above is all it takes. A clone is only for working on the mod (see Development).
+
+Turn on automatic updates, so a new version reaches you with no action: Claude Code leaves them off for a marketplace outside Anthropic's. In `/plugin`, open the Marketplaces tab, select `claude-compagnon` and turn auto-update on. Or add `"autoUpdate": true` to its entry under `extraKnownMarketplaces` in `~/.claude/settings.json`:
+
+```json
+"extraKnownMarketplaces": {
+  "claude-compagnon": {
+    "source": { "source": "github", "repo": "Johnjohnbei/claude-compagnon" },
+    "autoUpdate": true
+  }
+}
+```
+
+Claude Code then checks within ten minutes of your first message in a session, and the new version loads at the next start. A new model release needs no update at all: the mod names only the model families and lets Claude Code pick the newest.
 
 The pane opens at session start. If you closed it, run:
 
