@@ -178,4 +178,4 @@ export function modelRewrite(sent: string, trace: ReadonlyArray<{ plugin: string
 }
 
 /** The request without a hint of this mod pasted back into it (older versions wrote it into the message), so the rules read the person's words only. */
-export const withoutHints = (text: string): string => text.replace(/\[compagnon\] Detected need:[^\n]*/g, '')
+export const withoutHints = (text: string): string => text.replace(/\[compagnon\] Detected need:[\s\S]*?do it directly\./g, '')

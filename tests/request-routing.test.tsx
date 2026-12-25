@@ -228,7 +228,12 @@ test('a hint of this mod pasted back into a request is not read as the person as
   const d = { action: 'delegate', tier: 'fable', effort: 'xhigh' } as never
   const pasted = `voici le rapport de la session :\nlorem ipsum\n\n${delegationHint(d, 'Architecture or root cause')}\nmerci de relire le texte`
   expect(advise(pasted)?.tier).toBe('fable') // the hint's own words would send it to Fable
-  expect(advise(withoutHints(pasted))?.tier).not.toBe('fable')
+  const clean = withoutHints(pasted)
+  expect(clean).not.toContain('Detected need')
+  expect(clean).toContain('voici le rapport de la session')
+  expect(clean).toContain('merci de relire le texte') // the person's words after the hint stay, even on the same line
+  expect(withoutHints(`avant ${delegationHint(d, 'Routine edit')} après`)).toBe('avant  après')
+  expect(advise(clean)?.tier).not.toBe('fable')
   expect(withoutHints('rien à retirer ici, une demande normale')).toBe('rien à retirer ici, une demande normale')
 })
 
@@ -243,7 +248,10 @@ test('a delegation hint reaches the model as a context block, and the message te
   })
   await startSession($, on, new Map(), false, {}, { isPlaced: true }, { contextTokens: 150_000, relay })
   const text = 'où est défini le hook useModuleEnabled dans ce dépôt ?'
-  await $.prompt.submit({ text, origin: { kind: 'composer' }, turnId: 't0' } as never)
+  await $.prompt.submit({ text, origin: { kind: 'composer' }, turnId: 't0', context: ['from another mod'] } as never)
   expect(sent.at(-1)?.text).toBe(text)
-  expect(sent.at(-1)?.context?.some(c => c.startsWith('[compagnon] Detected need: simple question'))).toBe(true)
+  expect(sent.at(-1)?.context?.[0]).toBe('from another mod') // a block already there is kept, the hint comes after it
+  expect(sent.at(-1)?.context?.[1]?.startsWith('[compagnon] Detected need: simple question')).toBe(true)
+  await $.prompt.submit({ text: 'ok', origin: { kind: 'composer' }, turnId: 't0' } as never)
+  expect(sent.at(-1)?.context).toBe(undefined) // a follow-up gets no hint: nothing is added
 })

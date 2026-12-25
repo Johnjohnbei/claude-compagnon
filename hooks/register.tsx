@@ -158,7 +158,8 @@ export const register: Register = (on, options) => {
   // otherwise keep it and steer the work to a subagent on the right model.
   on('prompt.submit', async ($, e, next) => {
     let hint = ''
-    const text = e.text ?? ''
+    // The person's words: a hint of this mod pasted back is not theirs (the text sent on stays as typed).
+    const text = withoutHints(e.text ?? '')
     const fromUser = e.origin?.kind === 'composer' || e.origin?.kind === 'bridge'
     if (fromUser) nameSession(text)
     // Cold-send guard (from Cache Keeper): a cold cache over the threshold asks before rewriting it all.
@@ -168,7 +169,7 @@ export const register: Register = (on, options) => {
     }
     await quietly($, async () => {
       await update($, waiting, () => null)
-      hint = await routePrompt($, withoutHints(text), isClassifierOn)
+      hint = await routePrompt($, text, isClassifierOn)
     })
     return next(hint ? { ...e, context: [...(e.context ?? []), hint] } : e)
   }).catch(async ($, e, next) => {
