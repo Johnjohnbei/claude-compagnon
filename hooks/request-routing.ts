@@ -153,3 +153,22 @@ export function routeReport(list: RouteRecord[], last = 20): string {
   const lines = list.slice(-last).map(r => `${shortStamp(r.at)}  ${SOURCE_NAME[r.source].padEnd(10)} ${TIER_NAME[r.tier].padEnd(6)} ${r.action.padEnd(8)} ${r.head}`)
   return [`${list.length} decision${list.length > 1 ? 's' : ''}: keywords ${count('keywords')}, classifier ${count('classifier')}, default ${count('default')}.`, ...lines].join('\n')
 }
+
+/**
+ * The link beneath the mod that changed the model of a request on its way down, read from `next.trace` (nearest first, the
+ * engine last; each entry holds what that link received). `sent` is the model the mod passed down. The first link whose
+ * `received.model` differs from the one above it was rewritten by that link above: a pinned id there freezes every session
+ * on one release (routeur-conso, 2026-12-25). Null when the model reached the engine as sent.
+ */
+export function modelRewrite(sent: string, trace: ReadonlyArray<{ plugin: string; received?: unknown }>): { plugin: string; from: string; to: string } | null {
+  let above: string | null = null
+  let model = sent
+  for (const link of trace) {
+    const got = (link.received as { model?: unknown } | undefined)?.model
+    if (typeof got !== 'string') return null // a link with no request seen: nothing to compare past it
+    if (got !== model) return above ? { plugin: above, from: model, to: got } : null
+    above = link.plugin
+    model = got
+  }
+  return null
+}

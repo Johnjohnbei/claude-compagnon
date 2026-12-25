@@ -119,6 +119,11 @@ What no rule recognises goes to a Haiku classifier. If it fails or takes more th
 The mod then switches the main model only when no warm cache is lost. Otherwise it keeps the model and asks Claude to hand the work to a subagent on the right tier.
 Model switching needs Claude Code 2.1.309 or later. On an older or unreadable version, the mod always delegates.
 
+The mod never names a version, only a family: the engine picks the newest. It watches that this holds, and says each case once per session, in a toast and the journal:
+
+- **Old release.** The main loop answers on an older release than one already seen in any window (for example Opus 5.5 once Opus 5.6 has answered elsewhere). Another mod or a setting pins an id, or the window started before the release: restart it.
+- **Model rewritten by another mod.** A mod beneath this one changed the model of a main-loop request on its way to the API. The toast names that mod, the model it received and the one it sent on.
+
 ### Cold cache guard
 
 ![Cold cache guard: the four answers](assets/diagrams/cold-cache-guard.svg)
@@ -298,24 +303,19 @@ A new version of an existing tier needs no edit: the version is read from the mo
 
 ## Development
 
-```
-claude plugin validate .
-claude plugin test .
-```
-
-Typecheck:
+Work in a clone of your own, not in the copy under `~/.claude/plugins/marketplaces/`: the plugin manager rewrites that one on each update. Enable the checks once per clone:
 
 ```
-npx -y -p typescript@5.9.3 tsc -p .
+git config core.hooksPath .githooks
 ```
 
-No model id in the source (the test sandbox cannot read files, so this check runs here). It must print nothing:
+`.githooks/pre-push` then runs before each push, and stops it on the first failure:
 
-```
-grep -rnE 'claude-(haiku|sonnet|opus|fable)-[0-9]' hooks types --include='*.ts' --include='*.tsx' | grep -v '\.test\.' | grep -vE ':[0-9]+:\s*(//|/?\*)'
-```
+1. No model id in the source: only the family aliases (`haiku`, `sonnet`, `opus`, `fable`) belong in the code, comments aside. The test sandbox cannot read files, so this check runs here.
+2. `claude plugin validate .` and `claude plugin test .`.
+3. The typecheck (`tsc`, TypeScript 5.9.3 through `npx`). It needs the engine's API types: the ones a session lays in `.claude-plugin/types/` when it loads this folder (`claude --plugin-dir .`, generated and ignored by git), or else the copy the plugin-authoring skill last wrote under `/tmp`. With neither, the hook says so and skips this step.
 
-No npm dependency: `validate` and `test` come with the CLI. The engine writes its API types and the base `tsconfig.json` to `.claude-plugin/types/` when an interactive session loads the mod from this folder (`claude --plugin-dir .`). That folder is generated and ignored by git.
+No npm dependency: `validate` and `test` come with the CLI.
 
 ## Credits and license
 

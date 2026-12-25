@@ -12,7 +12,7 @@ import { activeAgents, isFinished, isInFlight, runStartOf } from './mood'
 const hhmm = (at: number) => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 const DAY = 86_400_000
 const PART_NAME: Record<string, string> = { 'System prompt': 'prompt', 'System tools': 'tools', 'MCP server instructions': 'MCP', 'Custom agents': 'agents', Skills: 'skills', Messages: 'messages', 'Memory files': 'memory' }
-const KIND_NAME: Record<LogKind, string> = { route: 'route', advisor: 'advisor', spawn: 'agent', release: 'model' }
+const KIND_NAME: Record<LogKind, string> = { route: 'route', advisor: 'advisor', spawn: 'agent', release: 'model', stale: 'old model', override: 'override' }
 
 /** The model the main loop runs on: the pin, else the session's own. The version comes from the id the engine reports, and only while it names the tier shown: otherwise the tier alone. */
 export function shownModel(usage: Usage | null, pin: Pin | null): { current: Tier; shown: string } {

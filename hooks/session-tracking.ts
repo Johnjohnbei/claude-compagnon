@@ -5,7 +5,8 @@ import type { EngineInterface } from 'claude-code'
 
 import type { AgentRow, CacheInfo, CacheVerdict, ErrorEntry, LogKind, SeenModels, TaskRow, Usage } from '../types'
 import { keepWarmTick, refreshCollisions, writeLedger } from './guards'
-import { TIER_NAME, releaseOf, tierOf, versionOf } from './tiers'
+import { TIER_NAME, modelLabel, releaseOf, staleRelease, tierOf, versionOf } from './tiers'
+import { modelRewrite } from './request-routing'
 import { contextParts } from './load-report'
 import { cacheFromRelay, cacheState, costDelta, dayKey, errorText, pushError, pushLog, sessionErrors, recordSample, ttlMs, type DailySamples } from './logic'
 import { activityOf, hasFreshFailure, isBusy, isFinished, isInFlight, isMoving, moodOf, type Activity, type Mood, type TurnReason } from './mood'
@@ -207,9 +208,19 @@ export async function note($: $, kind: LogKind, text: string) {
 
 /** The ids the engine reported, kept across sessions: a newer id for a tier is a release, said once; an older one is a fallback or another window's alias, ignored (`releaseOf`). */
 let seenNow: SeenModels | null = null
-export async function trackModel($: $, model: unknown) {
+/** What this session already warned about (a tier on an old release, a mod that rewrote the model): each said once. */
+const warned = new Set<string>()
+export async function trackModel($: $, model: unknown, isMainLoop = false) {
   if (typeof model !== 'string' || model === '') return
-  seenNow ??= ((await $.store.get('seenModels')) ?? {}) as SeenModels
+  // Read again each time: another window may have seen the newer release since (the store is shared across sessions).
+  seenNow = ((await $.store.get('seenModels')) ?? {}) as SeenModels
+  const stale = isMainLoop ? staleRelease(seenNow, model) : null
+  if (stale && !warned.has(`stale:${stale.tier}`)) {
+    warned.add(`stale:${stale.tier}`)
+    const text = `${modelLabel(model)} while ${modelLabel(stale.newest)} is out: restart this session`
+    await note($, 'stale', text)
+    await $.ui.toast(`compagnon: ${text}`)
+  }
   const learned = releaseOf(seenNow, model)
   if (learned.seen === seenNow) return
   seenNow = learned.seen
@@ -220,6 +231,16 @@ export async function trackModel($: $, model: unknown) {
   const change = `${TIER_NAME[tier]} ${versionOf(from) ?? from} → ${versionOf(to) ?? to}`
   await note($, 'release', change)
   await $.ui.toast(`compagnon: new version, ${change}`)
+}
+
+/** Says, once per mod, that a mod beneath this one changed the model of a main-loop request (`modelRewrite`). */
+export async function trackRewrite($: $, sent: string, trace: ReadonlyArray<{ plugin: string; received?: unknown }>) {
+  const rewrite = modelRewrite(sent, trace)
+  if (!rewrite || warned.has(`override:${rewrite.plugin}`)) return
+  warned.add(`override:${rewrite.plugin}`)
+  const text = `${rewrite.plugin} changes the model (${rewrite.from} → ${rewrite.to})`
+  await note($, 'override', text)
+  await $.ui.toast(`compagnon: ${text}`)
 }
 
 /** At a main-loop turn's end: what the turn cost (the cost figure's move), and what the context holds. */

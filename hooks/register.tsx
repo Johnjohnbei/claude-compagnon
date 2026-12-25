@@ -11,7 +11,7 @@ import { chargeReport } from './load-report'
 import { errorReport, isOptionOn, normPath, tokensOption, touchedRepos } from './logic'
 import { renderBand, renderPane, restorePaneMode } from './pane-view'
 import { coldSendGuard, isAliasSupported, routePrompt } from './prompt-routing'
-import { forgetEndedAgents, note, pollForever, quietly, recordError, refreshUsage, trackModel, trackTasks } from './session-tracking'
+import { forgetEndedAgents, note, pollForever, quietly, recordError, refreshUsage, trackModel, trackRewrite, trackTasks } from './session-tracking'
 import { followedDirs, refreshRepos, setProjects } from './repo-tracking'
 import { registerTurnHooks } from './turn-hooks'
 
@@ -178,8 +178,10 @@ export const register: Register = (on, options) => {
   // The pin applies to the main loop only: subagents keep the model their definition names.
   on('turn.step', async function* ($, e, next) {
     const p = await read($, pin)
-    const result = yield* next(p && !e.agentId && (await isAliasSupported($)) ? { ...e, model: p.tier, effort: p.effort } : e)
-    await quietly($, () => trackModel($, (result as { usage?: { model?: unknown } } | undefined)?.usage?.model))
+    const sent = p && !e.agentId && (await isAliasSupported($)) ? { ...e, model: p.tier, effort: p.effort } : e
+    const result = yield* next(sent)
+    await quietly($, () => trackModel($, (result as { usage?: { model?: unknown } } | undefined)?.usage?.model, !e.agentId))
+    if (!e.agentId) await quietly($, () => trackRewrite($, sent.model, next.trace))
     return result
   })
 

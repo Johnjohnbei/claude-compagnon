@@ -67,6 +67,18 @@ const compareVersions = (a: string, b: string): number => {
 }
 
 /**
+ * The newer release of the same tier already seen, when `model` is an older one: the session runs a release its alias no
+ * longer resolves to (a mod or a setting pins an id, or the window started before the release). Null for an alias, an id
+ * that names no tier, or a tier with nothing newer seen.
+ */
+export function staleRelease(seen: SeenModels, model: string): { tier: Tier; newest: string } | null {
+  const tier = tierIn(model)
+  const newest = tier && seen[tier]
+  if (!tier || !newest || !versionOf(model) || !versionOf(newest)) return null
+  return compareVersions(model, newest) < 0 ? { tier, newest } : null
+}
+
+/**
  * Learns the id behind a tier from a model id the engine reported. `changed` is set when that tier already had an
  * older release: the alias now resolves to a newer one. Releases only move forward, so an older id (the engine fell
  * back for a step, or another open window's alias still resolves to the previous release: both seen on 2026-11-07,

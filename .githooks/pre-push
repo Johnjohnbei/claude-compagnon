@@ -1,0 +1,37 @@
+#!/bin/sh
+# Checks before a push. Enable once per clone: git config core.hooksPath .githooks
+set -e
+cd "$(git rev-parse --show-toplevel)"
+
+# A pinned model id freezes the mod on one release: only family aliases belong in the code (comments aside).
+pinned=$(grep -rnE 'claude-(haiku|sonnet|opus|fable)-[0-9]' hooks types --include='*.ts' --include='*.tsx' | grep -vE ':[0-9]+:[[:space:]]*(//|/?\*)' || true)
+if [ -n "$pinned" ]; then
+  echo "pre-push: model id written in the source, use the family alias:" >&2
+  echo "$pinned" >&2
+  exit 1
+fi
+
+claude plugin validate . >/dev/null
+claude plugin test .
+
+# Typecheck. The engine lays its API types in .claude-plugin/types/ when a session loads this folder (claude --plugin-dir .);
+# without them, the copy the plugin-authoring skill last wrote stands in. Neither present: said, not failed.
+if [ -f .claude-plugin/types/tsconfig.json ]; then
+  npx -y -p typescript@5.9.3 tsc -p .
+else
+  api=$(ls -t /tmp/claude-"$(id -u)"/bundled-skills/*/*/plugin-authoring/types/claude-code.d.ts 2>/dev/null | head -1)
+  if [ -n "$api" ]; then
+    dir=$(mktemp -d)
+    root=$(pwd)
+    cat > "$dir/tsconfig.json" <<JSON
+{ "compilerOptions": { "target": "es2023", "lib": ["es2023"], "types": [], "module": "esnext", "moduleResolution": "bundler",
+  "strict": true, "noUncheckedIndexedAccess": true, "noEmit": true, "skipLibCheck": true, "noUnusedLocals": true,
+  "jsx": "react", "jsxFactory": "h", "jsxFragmentFactory": "Fragment" },
+  "include": ["$api", "$root/hooks", "$root/types", "$root/tests"] }
+JSON
+    npx -y -p typescript@5.9.3 tsc -p "$dir"
+    rm -rf "$dir"
+  else
+    echo "pre-push: no engine types found, typecheck skipped (run claude --plugin-dir . once to lay them)" >&2
+  fi
+fi

@@ -37,7 +37,7 @@ export type Goal = { condition: string; startedAt: number }
 export type ErrorEntry = { at: number; session: string; message: string }
 
 /** One line of the session journal: what the mod decided or saw, newest last. */
-export type LogKind = 'route' | 'advisor' | 'spawn' | 'release'
+export type LogKind = 'route' | 'advisor' | 'spawn' | 'release' | 'stale' | 'override'
 export type LogEntry = { at: number; kind: LogKind; text: string }
 /** One main-loop turn: the session cost figure moved by `usd` since the previous turn end (an estimate, subagents and advisor included). */
 export type TurnCost = { at: number; usd: number; tier: Tier; advisorCalls: number }
