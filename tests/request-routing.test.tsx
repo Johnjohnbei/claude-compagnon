@@ -101,7 +101,7 @@ test('a classifier answer maps back to its tier, and only an exact label counts'
   const advice = adviseClassified('fable')
   expect(advice.source).toBe('classifier')
   expect(advice.tier).toBe('fable')
-  expect(advice.effort).toBe('xhigh')
+  expect(advice.effort).toBe('high')
   expect(adviseClassified('haiku').effort).toBe('low')
 })
 
@@ -116,7 +116,7 @@ test('every tier the rules, the labels and the names use exists in TIERS, and an
   // The table reproduces the former hand-written values: same order for the classifier, same ranks, names and efforts.
   expect(ids).toEqual(['haiku', 'sonnet', 'opus', 'fable'])
   expect(TIERS_STRONGEST_FIRST).toEqual(['fable', 'opus', 'sonnet', 'haiku'])
-  expect(TIERS.map(t => `${t.name}:${t.effort}`)).toEqual(['Haiku:low', 'Sonnet:medium', 'Opus:medium', 'Fable:xhigh'])
+  expect(TIERS.map(t => `${t.name}:${t.effort}`)).toEqual(['Haiku:low', 'Sonnet:medium', 'Opus:medium', 'Fable:high'])
   for (const model of ['', 'gpt-5', 'mistral-large-2', 'claude-unknown-9-9']) {
     expect(tierOf(model)).toBe(DEFAULT_TIER)
     expect(releaseOf({}, model)).toEqual({ seen: {}, changed: null })
@@ -254,4 +254,34 @@ test('a delegation hint reaches the model as a context block, and the message te
   expect(sent.at(-1)?.context?.[1]?.startsWith('[compagnon] Detected need: simple question')).toBe(true)
   await $.prompt.submit({ text: 'ok', origin: { kind: 'composer' }, turnId: 't0' } as never)
   expect(sent.at(-1)?.context).toBe(undefined) // a follow-up gets no hint: nothing is added
+})
+
+test('« architecture » sends to Fable only as a decision: acted on, qualified system-wide or judged badly built; never a mention', async () => {
+  const fable = (t: string) => advise(t)?.tier === 'fable'
+  // From the prompt history (2026-12-25), each sorted by hand.
+  expect(fable("fais des audits complets et regarde l'architecture pour voir ce qui est améliorable")).toBe(true)
+  expect(fable('ce projet est extrêmement mal architecturé, il va falloir trouver comment organiser ce projet')).toBe(true)
+  expect(fable('est-ce que toutes tes parties ont une architecture par couche ou hexa bien montée ?')).toBe(true)
+  expect(fable('il faudra comprendre les tables associées, les hooks, les services, les architectures, les front')).toBe(false)
+  expect(fable('le but est un système bien référencé avec une architecture impeccable, à mettre dans le backlog')).toBe(false)
+  expect(fable('les tâches attribuables à d\'autres personnes, pour conserver la partie architecture')).toBe(false)
+  expect(fable('elle gère les décisions, les besoins, les améliorations de design, d\'architecture, etc.')).toBe(false)
+  expect(fable('affine la règle Fable pour les faux positifs sur « architecture »')).toBe(false)
+  // English, and the traps.
+  expect(fable('please review the overall architecture of the sync layer before we ship')).toBe(true)
+  expect(fable('we need a system-wide architecture decision for the auth and billing services')).toBe(true)
+  expect(fable('ajoute une entrée dans architecture.json pour ce nouveau service')).toBe(false)
+  expect(fable('regarde architecture.json et dis-moi qui possède ce module')).toBe(false)
+  expect(fable('trouve la cause racine de ce plantage au démarrage')).toBe(true) // the explicit phrases are unchanged
+})
+
+test('Fable thinks at xhigh only for the whole system, at high for one part or a root cause', async () => {
+  const effort = (t: string) => { const a = advise(t); return a?.tier === 'fable' ? a.effort : a?.tier }
+  expect(effort('il faut une refonte globale du produit, toutes les briques comprises')).toBe('xhigh')
+  expect(effort('lance un audit 360 du dépôt et de ses services')).toBe('xhigh')
+  expect(effort("propose l'architecture cible de la synchronisation entre les apps")).toBe('xhigh')
+  expect(effort('we need a system-wide architecture decision for auth and billing')).toBe('xhigh')
+  expect(effort("regarde l'architecture du module de paiement et ce qui est améliorable")).toBe('high')
+  expect(effort('passe le service de notifications en architecture hexagonale proprement')).toBe('high')
+  expect(effort('trouve la cause racine de ce plantage au démarrage')).toBe('high')
 })

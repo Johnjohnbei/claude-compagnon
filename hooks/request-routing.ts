@@ -27,10 +27,40 @@ export function supportsAlias(version: unknown): boolean {
 // (its twin « faute de frappe » already went to the edit rule), and « plante » must start a word (« implante » is no crash).
 // The English twin: a spelling or typing error is a typo too.
 // Each rule reads French AND English, since requests come in either: a French keyword is never dropped for its English one.
+// « Architecture » alone is not an architecture decision (2026-12-25, measured on the prompt history: 5 of 8 hits were a word in a
+// list, an aside, a quote, « conserver la partie architecture »). It counts as the object of an action verb (no sentence end or quote
+// between them), with a system qualifier (globale, cible, en couches, hexagonale, system-wide), or judged badly built (« mal
+// architecturé »). A quoted mention and a file name (architecture.json) never count. Root cause and the explicit phrases stay as they were.
+const ARCH = String.raw`architectur(?!\w*\.json)`
+const ARCH_VERB = String.raw`(?:revoi\w*|revoy\w*|repens\w*|refai\w*|refond\w*|r[ée]organis\w*|restructur\w*|audit\w*|con[çc]oi\w*|concevoir|dessin\w*|choisi\w*|d[ée]cid\w*|regarde\w*|am[ée]liore[rz]?|analyse[rz]?|review\w*|rethink\w*|redesign\w*|reorgani[sz]\w*|improve|look at|analy[sz]e|choose|decide)`
+// Effort follows the scope (user, 2026-12-25: Fable at xhigh on every hit cost too many credits). xhigh is kept for the whole
+// system: a global redesign or audit, an architecture qualified global, target or system-wide. A part's architecture (acted on,
+// layered, hexagonal, badly built) or a root cause gets Fable at high.
+const ARCH_SYSTEM = String.raw`(?:globale?|cible|d'ensemble|du syst[èe]me|overall|system[- ]wide|target)`
+export const FABLE_SYSTEM_RE = new RegExp(
+  [
+    String.raw`\b${ARCH}\w*\s+${ARCH_SYSTEM}`,
+    String.raw`\b(?:system[- ]wide|overall|global|target)\s+${ARCH}`,
+    'audit 360|refonte globale',
+  ].join('|'),
+  'i',
+)
+export const FABLE_RE = new RegExp(
+  [
+    String.raw`\b${ARCH_VERB}\b[^.?!\n«»"\`]{0,40}?\b${ARCH}`,
+    String.raw`\b${ARCH}\w*\s+(?:par couches?|en couches|hexa\w*)`,
+    String.raw`\b(?:layered|hexagonal)\s+${ARCH}`,
+    String.raw`\bmal\s+${ARCH}`,
+    'cause racine|root cause',
+  ].join('|'),
+  'i',
+)
+
 export const RULES: Array<{ tier: Tier; effort: Effort; need: string; re: RegExp }> = [
-  // ponytail: Fable is the costly xhigh tier, kept rare. Only strong, unambiguous architecture signals fire it (user feedback 2026-12-01).
+  // ponytail: Fable is the costly tier, kept rare. Only strong, unambiguous architecture signals fire it (user feedback 2026-12-01).
   // Dropped: ambigu/strateg/arbitrage/trade-offs, which caught too much conversational prose. A "strategy" or "trade-off" alone is not a system-wide call.
-  { tier: 'fable', effort: 'xhigh', need: 'Architecture or root cause', re: /architectur|cause racine|root cause|audit 360|refonte globale/i },
+  { tier: 'fable', effort: 'xhigh', need: 'System-wide architecture', re: FABLE_SYSTEM_RE },
+  { tier: 'fable', effort: 'high', need: 'Architecture or root cause', re: FABLE_RE },
   {
     tier: 'opus',
     effort: 'high',
