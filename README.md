@@ -309,6 +309,12 @@ Typecheck:
 npx -y -p typescript@5.9.3 tsc -p .
 ```
 
+No model id in the source (the test sandbox cannot read files, so this check runs here). It must print nothing:
+
+```
+grep -rnE 'claude-(haiku|sonnet|opus|fable)-[0-9]' hooks types --include='*.ts' --include='*.tsx' | grep -v '\.test\.' | grep -vE ':[0-9]+:\s*(//|/?\*)'
+```
+
 No npm dependency: `validate` and `test` come with the CLI. The engine writes its API types and the base `tsconfig.json` to `.claude-plugin/types/` when an interactive session loads the mod from this folder (`claude --plugin-dir .`). That folder is generated and ignored by git.
 
 ## Credits and license

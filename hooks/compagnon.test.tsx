@@ -57,6 +57,9 @@ test('a version is read from the model id, never written in the mod', async () =
   expect(versionOf('opus')).toBe(null)
   expect(modelLabel('claude-haiku-5-5')).toBe('Haiku 5.5')
   expect(modelLabel('sonnet')).toBe('Sonnet')
+  // A release the mod has never seen is read the same way: nothing to edit when Opus 5.6 or Sonnet 6 ships.
+  expect(modelLabel('claude-opus-5-6')).toBe('Opus 5.6')
+  expect(modelLabel('claude-sonnet-6-0')).toBe('Sonnet 6.0')
 })
 
 test('the alias pin needs engine 2.1.309, and a doubt never breaks a turn', async () => {
